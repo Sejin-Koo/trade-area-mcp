@@ -9,14 +9,30 @@ name: livingpop-monthly
 
 on:
   schedule:
-    - cron: "0 20 8 * *" # 매월 9일 05:00 KST
+    - cron: "0 20 * * 0-4" # 평일 05:00 KST에 확인 — 매월 9일(주말이면 다음 평일) 수집, 실패하면 다음 평일에 다시
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/schedule-gate.mjs monthly:9
+
   update:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -70,3 +86,15 @@ jobs:
             git commit -m "생활인구 아카이브 월간 갱신"
             git push
           fi
+
+      - name: 지난달까지 온전히 받았는지 확인
+        # 적재는 '아직 공개되지 않은 달'도 실패로 끝나 종료코드를 보지 않으므로, 여기서 실제로 받은 달을 본다.
+        # 모자라면 실패로 끝내 다음 평일에 다시 시도한다(scripts/schedule-gate.mjs).
+        run: |
+          node -e '
+            const d=JSON.parse(require("fs").readFileSync("data/livingpop/index.json","utf8"));
+            const k=new Date(Date.now()+9*36e5), p=new Date(Date.UTC(k.getUTCFullYear(),k.getUTCMonth()-1,1)).toISOString().slice(0,7).replace("-","");
+            const bad=(d.불완전한월||[]).slice(); if(!d.보유월.includes(p)) bad.push(p+"(없음)");
+            if(bad.length){ console.log("::error::덜 받은 달: "+bad.join(", ")); process.exit(1); }
+            console.log("지난달("+p+")까지 온전히 받음");
+          '
