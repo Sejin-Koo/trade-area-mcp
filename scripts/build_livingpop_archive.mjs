@@ -162,7 +162,16 @@ function joinTexts(list, ym) {
   const parts = list.map((t) => head(t.replace(/^\uFEFF?\s*/, "")));
   const odd = parts.findIndex((p) => squash(p[0]) !== squash(parts[0][0]));
   if (odd >= 0) throw new Error(`${ym} 안의 파일끼리 머리글이 다릅니다: ${parts[0][0].slice(0, 80)} / ${parts[odd][0].slice(0, 80)}`);
-  return [parts[0][0], ...parts.map((p) => p[1].replace(/\s+$/, ""))].join("\n");
+  // 같은 달 안에서도 날짜마다 구분자가 다르다(2026-07 실측: 31개 중 7개가 세미콜론) — 쉼표로 맞춘 뒤 잇는다.
+  const hd = sniffDelimiter(parts[0][0]);
+  const unify = (body) => {
+    const d = sniffDelimiter(body.slice(0, (body.indexOf("\n") + 1 || body.length + 1) - 1));
+    if (d === ",") return body;
+    if (body.split("\n", 50).some((l) => l.includes(","))) throw new Error(`${ym}: 구분자가 ${JSON.stringify(d)}인 파일의 값에 쉼표가 있어 안전하게 바꿀 수 없습니다`);
+    return body.split(d).join(",");
+  };
+  const headLine = hd === "," ? parts[0][0] : parts[0][0].split(hd).join(",");
+  return [headLine, ...parts.map((p) => unify(p[1].replace(/\s+$/, "")))].join("\n");
 }
 
 /** 한 달치 텍스트를 평일/주말 × 행정동 × 시간 평균으로 접는다 */
