@@ -156,6 +156,15 @@ function buildIndex(headerCells) {
   return { idx, norm };
 }
 
+/** 날짜별로 나뉜 파일을 하나로 잇는다 — 머리글은 첫 파일 것만 쓰고, 머리글이 다르면 멈춘다(열이 밀려 틀린 값이 되지 않게) */
+function joinTexts(list, ym) {
+  const head = (t) => { const i = t.search(/\r?\n/); return i < 0 ? [t, ""] : [t.slice(0, i), t.slice(i).replace(/^\r?\n/, "")]; };
+  const parts = list.map((t) => head(t.replace(/^\uFEFF?\s*/, "")));
+  const odd = parts.findIndex((p) => squash(p[0]) !== squash(parts[0][0]));
+  if (odd >= 0) throw new Error(`${ym} 안의 파일끼리 머리글이 다릅니다: ${parts[0][0].slice(0, 80)} / ${parts[odd][0].slice(0, 80)}`);
+  return [parts[0][0], ...parts.map((p) => p[1].replace(/\s+$/, ""))].join("\n");
+}
+
 /** 한 달치 텍스트를 평일/주말 × 행정동 × 시간 평균으로 접는다 */
 function aggregate(text, ym) {
   const lines = text.split(/\r?\n/);
@@ -285,10 +294,13 @@ for (const ym of months) {
 
       files = fs.readdirSync(dir).filter((f) => !f.startsWith("."));
       if (!files.length) throw new Error(`${ym} 압축 안에 파일이 없습니다`);
-      inner = path.join(dir, files.sort((a, b) => fs.statSync(path.join(dir, b)).size - fs.statSync(path.join(dir, a)).size)[0]);
+      // ★ 2026년 7월분부터 zip 안이 한 달짜리 파일 하나가 아니라 날짜별 파일(…_YYYYMMDD.csv) 여러 개다.
+      //   가장 큰 파일 하나만 읽어 7~11월이 모두 하루치로 저장돼 있었다(2026-12-26 발견). 모든 CSV를 이어 읽는다.
+      inner = files.filter((f) => /\.(csv|txt)$/i.test(f)).sort().map((f) => path.join(dir, f));
+      if (!inner.length) throw new Error(`${ym} 압축 안에 CSV가 없습니다 — ${files.join(", ")}`);
     }
 
-    const text = decode(fs.readFileSync(inner));
+    const text = joinTexts([].concat(inner).map((f) => decode(fs.readFileSync(f))), ym);
     const { acc, parsed, days, dongs, hours, delim, headerDelim, header } = aggregate(text, ym);
     // 조용히 반쪽이 되는 것을 막는 최소 검증. 서울 행정동은 427개, 시간은 24개다.
     if (!LOCAL_FILE && (dongs < 400 || hours < 24)) {
