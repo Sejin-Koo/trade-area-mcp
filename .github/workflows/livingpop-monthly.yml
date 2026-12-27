@@ -84,6 +84,8 @@ jobs:
             echo "새로 공개된 달이 없습니다"
           else
             git commit -m "생활인구 아카이브 월간 갱신"
+            # 수집하는 동안 main에 다른 병합이 들어오면 push가 거절돼 받은 자료를 버렸다(2026-12-28)
+            git pull --rebase origin "${GITHUB_REF_NAME}"
             git push
           fi
 
