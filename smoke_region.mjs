@@ -1,6 +1,6 @@
 // 행정구역 개편 이름·코드 변환 시험 (네트워크 없이) — node smoke_region.mjs
 import assert from "node:assert/strict";
-import { normalizeAddr, storeRegionTargets } from "./lib/region.js";
+import { normalizeAddr, storeRegionTargets, geocodeHint } from "./lib/region.js";
 import { livingPopTrend } from "./lib/livingpop_client.js";
 const n = (v) => normalizeAddr(v).value;
 for (const [a, b] of [
@@ -10,6 +10,8 @@ for (const [a, b] of [
   ["인천 남동구", "인천광역시 남동구"], ["인천광역시 서해구", "인천광역시 서해구"], ["경기도 화성시", "경기도 화성시"], ["강원", "강원"], ["대구 중구", "대구광역시 중구"],
 ]) assert.equal(n(a), b, a);
 for (const bad of ["인천 서구", "인천광역시 서구 청라동", "인천광역시 중구", "인천 동구", "광주광역시", "전라남도"]) assert.throws(() => n(bad), /./, bad);
+for (const [q, has] of [["인천광역시 서구 청라동", "서해구"], ["인천 중구 운서동", "영종구"], ["인천광역시 남구 주안동", "미추홀구 주안동"], ["인천 동구 송림동", "제물포구"]]) assert.ok(geocodeHint(q).includes(has), q);
+for (const q of ["인천광역시 서해구 청라동", "서울특별시 없는구 없는동", "대구 서구 내당동", "부산광역시 남구 대연동", ""]) assert.equal(geocodeHint(q), null, q);
 const t = (o) => storeRegionTargets(o).targets.map((x) => Object.values(x)[0]).join(",");
 assert.equal(t({ signguCd: "28260" }), "28275,28290"); assert.equal(t({ signguCd: "29170" }), "12300"); assert.equal(t({ signguCd: "42110" }), "51110");
 assert.equal(t({ signguCd: "45110" }), "52111,52113"); assert.equal(t({ signguCd: "41590" }), "41591,41593,41595,41597"); assert.equal(t({ signguCd: "11680" }), "11680");
